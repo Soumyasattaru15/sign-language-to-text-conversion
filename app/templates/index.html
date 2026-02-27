@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ASL Sign Language to Text | AI Gesture Recognition</title>
+    <meta name="description" content="Real-time American Sign Language to text conversion using AI-powered gesture recognition with computer vision and deep learning.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+    <!-- Background animated particles -->
+    <div class="bg-particles">
+        <div class="particle"></div>
+        <div class="particle"></div>
+        <div class="particle"></div>
+        <div class="particle"></div>
+        <div class="particle"></div>
+    </div>
+
+    <!-- Header -->
+    <header class="app-header">
+        <div class="header-content">
+            <div class="logo">
+                <div class="logo-icon">🤟</div>
+                <div>
+                    <h1>SignSpeak AI</h1>
+                    <p class="subtitle">ASL to Text Converter</p>
+                </div>
+            </div>
+            <div class="status-badge" id="statusBadge">
+                <span class="status-dot"></span>
+                <span id="statusText">Initializing...</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main content -->
+    <main class="main-content">
+        <!-- Left: Camera Feed -->
+        <section class="camera-section">
+            <div class="section-header">
+                <h2>📹 Live Camera Feed</h2>
+                <div class="camera-controls">
+                    <button class="btn btn-icon" onclick="toggleFullscreen()" title="Fullscreen">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M8 3H5a2 2 0 00-2 2v3m18 0V5a2 2 0 00-2-2h-3m0 18h3a2 2 0 002-2v-3M3 16v3a2 2 0 002 2h3"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+            <div class="camera-container" id="cameraContainer">
+                <img src="/video_feed" alt="Camera Feed" id="cameraFeed" class="camera-feed">
+                <div class="camera-overlay">
+                    <div class="corner top-left"></div>
+                    <div class="corner top-right"></div>
+                    <div class="corner bottom-left"></div>
+                    <div class="corner bottom-right"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Right: Output Panel -->
+        <section class="output-section">
+            <!-- Detected Letter -->
+            <div class="detection-card glass-card">
+                <h3>Detected Letter</h3>
+                <div class="detected-letter-display">
+                    <span class="big-letter" id="detectedLetter">-</span>
+                </div>
+                <div class="confidence-bar-container">
+                    <div class="confidence-label">
+                        <span>Confidence</span>
+                        <span id="confidenceValue">0%</span>
+                    </div>
+                    <div class="confidence-bar">
+                        <div class="confidence-fill" id="confidenceFill" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Text Output -->
+            <div class="text-output-card glass-card">
+                <div class="text-header">
+                    <h3>📝 Translated Text</h3>
+                    <div class="text-actions">
+                        <button class="btn btn-sm" onclick="copyText()" title="Copy">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+                                <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>
+                            </svg>
+                            Copy
+                        </button>
+                        <button class="btn btn-sm btn-danger" onclick="clearText()" title="Clear">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polyline points="3 6 5 6 21 6"/>
+                                <path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/>
+                            </svg>
+                            Clear
+                        </button>
+                        <button class="btn btn-sm" onclick="backspace()" title="Backspace">
+                            ⌫
+                        </button>
+                    </div>
+                </div>
+                <div class="text-display" id="textDisplay">
+                    <span class="placeholder-text">Show ASL hand signs to the camera to start translating...</span>
+                </div>
+            </div>
+
+            <!-- ASL Reference -->
+            <div class="reference-card glass-card">
+                <h3>🔤 ASL Alphabet Reference</h3>
+                <div class="asl-grid" id="aslGrid">
+                    <!-- Generated by JS -->
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="app-footer">
+        <p>Built with ❤️ using TensorFlow, MediaPipe & OpenCV | ASL Sign Language to Text Converter</p>
+    </footer>
+
+    <!-- Toast notification -->
+    <div class="toast" id="toast"></div>
+
+    <script>
+        // ASL Reference grid
+        const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+        const aslGrid = document.getElementById('aslGrid');
+        letters.forEach(letter => {
+            const div = document.createElement('div');
+            div.className = 'asl-letter-item';
+            div.textContent = letter;
+            aslGrid.appendChild(div);
+        });
+
+        // State polling
+        let pollInterval = null;
+
+        function startPolling() {
+            pollInterval = setInterval(async () => {
+                try {
+                    const res = await fetch('/api/state');
+                    const state = await res.json();
+                    updateUI(state);
+                } catch (e) {
+                    console.error('Polling error:', e);
+                }
+            }, 200); // Poll every 200ms
+        }
+
+        function updateUI(state) {
+            // Update status badge
+            const badge = document.getElementById('statusBadge');
+            const statusText = document.getElementById('statusText');
+            if (state.model_loaded) {
+                badge.className = 'status-badge active';
+                statusText.textContent = 'Model Active';
+            } else {
+                badge.className = 'status-badge warning';
+                statusText.textContent = 'Model Not Loaded';
+            }
+
+            // Update detected letter
+            const letterEl = document.getElementById('detectedLetter');
+            const letter = state.current_letter || '-';
+            if (letterEl.textContent !== letter) {
+                letterEl.textContent = letter;
+                if (letter !== '-') {
+                    letterEl.classList.add('pulse');
+                    setTimeout(() => letterEl.classList.remove('pulse'), 300);
+                }
+            }
+
+            // Highlight active letter in reference grid
+            document.querySelectorAll('.asl-letter-item').forEach(item => {
+                item.classList.toggle('active', item.textContent === letter);
+            });
+
+            // Update confidence
+            const conf = state.confidence || 0;
+            document.getElementById('confidenceValue').textContent = conf + '%';
+            const fill = document.getElementById('confidenceFill');
+            fill.style.width = conf + '%';
+
+            // Color based on confidence
+            if (conf >= 80) {
+                fill.className = 'confidence-fill high';
+            } else if (conf >= 50) {
+                fill.className = 'confidence-fill medium';
+            } else {
+                fill.className = 'confidence-fill low';
+            }
+
+            // Update text display
+            const textDisplay = document.getElementById('textDisplay');
+            if (state.text) {
+                textDisplay.innerHTML = `<span class="output-text">${escapeHtml(state.text)}<span class="cursor">|</span></span>`;
+            } else {
+                textDisplay.innerHTML = '<span class="placeholder-text">Show ASL hand signs to the camera to start translating...</span>';
+            }
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.appendChild(document.createTextNode(text));
+            return div.innerHTML;
+        }
+
+        // Actions
+        async function clearText() {
+            await fetch('/api/clear', { method: 'POST' });
+            showToast('Text cleared');
+        }
+
+        async function backspace() {
+            await fetch('/api/backspace', { method: 'POST' });
+        }
+
+        function copyText() {
+            const textDisplay = document.getElementById('textDisplay');
+            const outputText = textDisplay.querySelector('.output-text');
+            if (outputText) {
+                const text = outputText.textContent.replace('|', '');
+                navigator.clipboard.writeText(text).then(() => {
+                    showToast('Copied to clipboard!');
+                });
+            }
+        }
+
+        function toggleFullscreen() {
+            const container = document.getElementById('cameraContainer');
+            if (!document.fullscreenElement) {
+                container.requestFullscreen();
+            } else {
+                document.exitFullscreen();
+            }
+        }
+
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 2500);
+        }
+
+        // Initialize
+        startPolling();
+    </script>
+</body>
+</html>
